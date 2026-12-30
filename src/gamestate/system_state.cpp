@@ -4955,6 +4955,40 @@ void state::single_game_tick() {
 	auto next_month_start = ymd_date.month != 12 ? sys::year_month_day{ ymd_date.year, uint16_t(ymd_date.month + 1), uint16_t(1) } : sys::year_month_day{ ymd_date.year + 1, uint16_t(1), uint16_t(1) };
 	auto const days_in_month = uint32_t(sys::days_difference(month_start, next_month_start));
 
+	// Track each POP's consumption relative to its own recent experience.
+	if(ymd_date.day == 1) {
+		world.for_each_nation([&](dcon::nation_id fs_n) {
+			std::vector<double> fs_sum(world.pop_type_size(), 0.0);
+			std::vector<double> fs_weight(world.pop_type_size(), 0.0);
+			for(auto owned : dcon::fatten(world, fs_n).get_province_ownership()) {
+				for(auto place : owned.get_province().get_pop_location()) {
+					auto pid = place.get_pop().id;
+					auto kind = world.pop_get_poptype(pid);
+					if(!kind) continue;
+					auto level = std::clamp(world.pop_get_satisfaction(pid), 0.f, 1.f);
+					// A one-unit offset distinguishes uninitialised cohorts from poverty.
+					auto previous = world.pop_get_fs_baseline(pid);
+					auto gap = previous > 0.f ? level - (previous - 1.f) : 0.f;
+					auto loyalty = std::clamp(world.pop_get_fs_loyalty(pid) * 0.985f + gap * 0.18f, -1.f, 1.f);
+					world.pop_set_fs_baseline(pid, 1.f + level - gap * 0.85f);
+					world.pop_set_fs_loyalty(pid, loyalty);
+					fs_sum[kind.index()] += double(world.pop_get_size(pid)) * loyalty;
+					fs_weight[kind.index()] += world.pop_get_size(pid);
+				}
+			}
+			for(auto owned : dcon::fatten(world, fs_n).get_province_ownership()) {
+				for(auto place : owned.get_province().get_pop_location()) {
+					auto pid = place.get_pop().id;
+					auto kind = world.pop_get_poptype(pid);
+					if(!kind || fs_weight[kind.index()] <= 0.0) continue;
+					float bloc = float(fs_sum[kind.index()] / fs_weight[kind.index()]);
+					float pressure = 0.06f * world.pop_get_fs_loyalty(pid) + 0.04f * bloc;
+					pop_demographics::set_militancy(*this, pid, std::clamp(pop_demographics::get_militancy(*this, pid) - pressure, 0.f, 10.f));
+				}
+			}
+		});
+	}
+
 	// pop update:
 	static demographics::ideology_buffer idbuf(*this);
 	static demographics::issues_buffer isbuf(*this);

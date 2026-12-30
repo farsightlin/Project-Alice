@@ -775,6 +775,27 @@ public:
 		text::localised_format_box(state, contents, box, std::string_view("topbar_avg_change"), sub);
 		text::close_layout_box(contents, box);
 
+		std::vector<double> fs_sum(state.world.pop_type_size(), 0.0);
+		std::vector<double> fs_weight(state.world.pop_type_size(), 0.0);
+		for(auto owned : dcon::fatten(state.world, nation_id).get_province_ownership()) {
+			for(auto place : owned.get_province().get_pop_location()) {
+				auto pid = place.get_pop().id;
+				auto kind = state.world.pop_get_poptype(pid);
+				if(!kind) continue;
+				fs_weight[kind.index()] += state.world.pop_get_size(pid);
+				fs_sum[kind.index()] += double(state.world.pop_get_size(pid)) * state.world.pop_get_fs_loyalty(pid);
+			}
+		}
+		auto fs_box = text::open_layout_box(contents, 0);
+		text::add_to_layout_box(state, contents, fs_box, std::string("生活改善带来的净效忠倾向 / Net loyalty"));
+		state.world.for_each_pop_type([&](dcon::pop_type_id kind) {
+			if(fs_weight[kind.index()] <= 0.0) return;
+			text::add_line_break_to_layout_box(state, contents, fs_box);
+			text::add_to_layout_box(state, contents, fs_box, state.world.pop_type_get_name(kind));
+			auto ratio = float(fs_sum[kind.index()] / fs_weight[kind.index()]);
+			text::add_to_layout_box(state, contents, fs_box, std::string("  ") + text::format_float(100.f * ratio, 2) + "%");
+		});
+		text::close_layout_box(contents, fs_box);
 		active_modifiers_description(state, contents, nation_id, 0, sys::national_mod_offsets::global_pop_militancy_modifier, true);
 		active_modifiers_description(state, contents, nation_id, 0, sys::national_mod_offsets::core_pop_militancy_modifier, true);
 		active_modifiers_description(state, contents, nation_id, 0, sys::national_mod_offsets::non_accepted_pop_militancy_modifier, true);

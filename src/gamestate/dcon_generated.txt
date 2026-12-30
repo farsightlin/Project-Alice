@@ -6239,6 +6239,16 @@ object {
 		tag{ save }
 	}
 	property{
+		name{ fs_baseline }
+		type{ float }
+		tag{ save }
+	}
+	property{
+		name{ fs_loyalty }
+		type{ float }
+		tag{ save }
+	}
+	property{
 		name{ umilitancy }
 		type{ uint16_t }
 		tag{ save }
