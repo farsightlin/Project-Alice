@@ -1004,6 +1004,7 @@ void state::render() { // called to render the frame may (and should) delay retu
 		}
 
 		world.for_each_automated_army_group([&](dcon::automated_army_group_id item) {
+			refresh_front(item, false);
 			update_armies_and_fleets(item);
 			army_group_distribute_tasks(item);
 			army_group_update_tasks(item);
@@ -5769,6 +5770,45 @@ void state::new_army_group(dcon::province_id hq) {
 	game_state_updated.store(true, std::memory_order_release);
 }
 
+void state::refresh_front(dcon::automated_army_group_id group, bool stop) {
+	auto it = front_sectors.find(group.index());
+	if(it == front_sectors.end()) return;
+	auto& sector = it->second;
+	auto g = fatten(world, group);
+	auto positions = g.get_provinces_defend();
+	std::vector<dcon::province_id> targets;
+	if(!stop && sector.anchor && local_player_nation) {
+		std::vector<dcon::province_id> queue{sector.anchor};
+		size_t start = 0;
+		for(int depth = 0; depth <= 4 && start < queue.size(); ++depth) {
+			auto end = queue.size();
+			for(; start < end; ++start) {
+				auto p = queue[start];
+				bool ours = world.province_get_nation_from_province_control(p) == local_player_nation;
+				bool contact = false;
+				for(auto adj : world.province_get_province_adjacency_as_connected_provinces(p)) {
+					if(adj.get_type() & province::border::impassible_bit) continue;
+					auto q = (adj.get_connected_provinces(0) != p ? adj.get_connected_provinces(0) : adj.get_connected_provinces(1)).id;
+					if(!q || q.index() >= province_definitions.first_sea_province.index()) continue;
+					auto owner = world.province_get_nation_from_province_control(q);
+					if(ours && owner && owner != local_player_nation && military::are_enemies(*this, local_player_nation, owner)) contact = true;
+					if(depth < 4 && (owner == local_player_nation || p == sector.anchor) && std::find(queue.begin(),queue.end(),q)==queue.end()) queue.push_back(q);
+				}
+				if(ours && contact) targets.push_back(p);
+			}
+		}
+	}
+	for(auto p : sector.added)
+		if(std::find(targets.begin(), targets.end(), p)==targets.end() && positions.contains(p)) positions.remove_unique(p);
+	std::vector<dcon::province_id> next;
+	for(auto p : targets) {
+		if(!positions.contains(p)) { positions.push_back(p); next.push_back(p); }
+		else if(std::find(sector.added.begin(),sector.added.end(),p)!=sector.added.end()) next.push_back(p);
+	}
+	sector.added.swap(next);
+	if(stop) front_sectors.erase(it);
+}
+
 void state::toggle_defensive_position(dcon::automated_army_group_id group, dcon::province_id position) {
 	auto fat_group = fatten(world, group);
 
@@ -5920,6 +5960,7 @@ void state::delete_army_group(dcon::automated_army_group_id group) {
 		}
 	}
 
+	front_sectors.erase(group.index());
 	world.delete_automated_army_group(group);
 	game_state_updated.store(true, std::memory_order_release);
 }

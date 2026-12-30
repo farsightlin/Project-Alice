@@ -174,6 +174,11 @@ void selected_units_control(
 	if(reset_orders) {
 		for(auto a : state.selected_armies) {
 			if(command::can_retreat_move_or_stop_army(state, state.local_player_nation, a, target)) {
+				// Ctrl + manual order: release this formation from battleplanner control.
+				if(state.ui_state.ctrl_held_down) {
+					for(auto m : state.world.army_get_army_membership(a))
+						state.remove_regiment_from_all_army_groups(m.get_regiment());
+				}
 				command::move_retreat_or_stop_army(state, state.local_player_nation, a, target, state.ui_state.selected_army_order);
 				army_play = true;
 			}
@@ -727,7 +732,17 @@ void military_screen_hotkeys(sys::state& state, sys::virtual_key keycode, sys::k
 				state.new_army_group(state.map_state.selected_province);
 			}
 		} else if(selected_group) {
-			if(keycode == sys::virtual_key::X) {
+			if(keycode == sys::virtual_key::F) {
+				auto it = state.front_sectors.find(selected_group.index());
+				bool stop = it != state.front_sectors.end() && it->second.anchor == selected_province;
+				state.refresh_front(selected_group, true);
+				if(!stop) {
+					state.front_sectors[selected_group.index()].anchor = selected_province;
+					state.refresh_front(selected_group, false);
+				}
+				state.game_state_updated.store(true, std::memory_order_release);
+				state.map_state.unhandled_province_selection = true;
+			} else if(keycode == sys::virtual_key::X) {
 				state.toggle_designated_port(selected_group, selected_province);
 			} else if(keycode == sys::virtual_key::V) {
 				state.toggle_defensive_position(selected_group, selected_province);

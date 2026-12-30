@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 
 #include <memory>
 #include <stdint.h>
@@ -917,6 +918,13 @@ struct alignas(64) state {
 
 	//army group
 	dcon::automated_army_group_id selected_army_group{};
+	// Local, session-only orders. Retain the ordinary defensive orders on save.
+	struct front_sector {
+		dcon::province_id anchor{};
+		std::vector<dcon::province_id> added;
+	};
+	std::map<int32_t, front_sector> front_sectors;
+	void refresh_front(dcon::automated_army_group_id group, bool stop);
 	army_group_order selected_army_group_order = army_group_order::none;
 
 	//current ui
