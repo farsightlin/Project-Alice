@@ -1,0 +1,32 @@
+name: Farsight Windows
+on:
+  push:
+    branches: [farsight]
+    paths: ['src/**', '.github/workflows/farsight.yml', 'CMakeLists.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: cmake -G "Visual Studio 18 2026" --preset=x64-release-windows-avx2 -B build
+      - run: cmake --build build --config Release --parallel --target Alice launch_alice
+      - shell: pwsh
+        run: |
+          mkdir package
+          foreach ($file in 'Alice.exe','launch_alice.exe') {
+            $bin = Get-ChildItem build -Recurse -Filter $file | Select-Object -First 1
+            if (!$bin) { throw $file }
+            Copy-Item $bin.FullName package
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Farsight-Windows
+          path: package
+          retention-days: 14

@@ -320,7 +320,7 @@ float get_economic_reform_multiplier(sys::state& state, dcon::nation_id n) {
 		if(condition && upperhouse_weight > 0.0f)
 			reform_factor += state.defines.economic_reform_uh_factor * upperhouse_weight * trigger::evaluate_additive_modifier(state, condition, trigger::to_generic(n), trigger::to_generic(n), 0);
 	}
-	return reform_factor;
+	return std::max(0.1f, reform_factor * 0.65f);
 }
 
 bool political_party_is_active(sys::state& state, dcon::nation_id n, dcon::political_party_id p) {

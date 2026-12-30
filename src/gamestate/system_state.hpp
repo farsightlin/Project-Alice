@@ -55,7 +55,7 @@ enum class borders_style : uint8_t {
 
 
 struct user_settings_s {
-	float ui_scale = 1.0f;
+	float ui_scale = 1.5f;
 	float master_volume = 0.5f;
 	float music_volume = 1.0f;
 	float effects_volume = 1.0f;
@@ -410,7 +410,7 @@ struct user_settings_s {
 	sys::color_blind_mode color_blind_mode = sys::color_blind_mode::none;
 	sys::graphics_mode graphics_mode = sys::graphics_mode::classic;
 	uint32_t UNUSED_UINT32_T = 0;
-	char locale[16] = "en-US";
+	char locale[16] = "zh-CN";
 	uint8_t trade_particles_count = 2;
 	borders_style current_borders_style = borders_style::normal;
 };
