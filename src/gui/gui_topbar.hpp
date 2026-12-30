@@ -775,25 +775,33 @@ public:
 		text::localised_format_box(state, contents, box, std::string_view("topbar_avg_change"), sub);
 		text::close_layout_box(contents, box);
 
+		std::vector<double> fs_a(state.world.pop_type_size()), fs_b(state.world.pop_type_size()), fs_c(state.world.pop_type_size());
 		std::vector<double> fs_sum(state.world.pop_type_size(), 0.0);
 		std::vector<double> fs_weight(state.world.pop_type_size(), 0.0);
 		for(auto owned : dcon::fatten(state.world, nation_id).get_province_ownership()) {
 			for(auto place : owned.get_province().get_pop_location()) {
 				auto pid = place.get_pop().id;
-				auto kind = state.world.pop_get_poptype(pid);
+				dcon::pop_type_id kind = state.world.pop_get_poptype(pid);
 				if(!kind) continue;
+				fs_a[kind.index()] += double(state.world.pop_get_size(pid))*state.world.pop_get_fs_living(pid);
+				fs_b[kind.index()] += double(state.world.pop_get_size(pid))*state.world.pop_get_fs_current(pid);
+				fs_c[kind.index()] += double(state.world.pop_get_size(pid))*state.world.pop_get_fs_recent(pid);
 				fs_weight[kind.index()] += state.world.pop_get_size(pid);
 				fs_sum[kind.index()] += double(state.world.pop_get_size(pid)) * state.world.pop_get_fs_loyalty(pid);
 			}
 		}
 		auto fs_box = text::open_layout_box(contents, 0);
-		text::add_to_layout_box(state, contents, fs_box, std::string("生活改善带来的净效忠倾向 / Net loyalty"));
+		text::add_to_layout_box(state, contents, fs_box, std::string("职业    生活变化 / 现行法 / 近期改革 = 支持度"));
 		state.world.for_each_pop_type([&](dcon::pop_type_id kind) {
 			if(fs_weight[kind.index()] <= 0.0) return;
 			text::add_line_break_to_layout_box(state, contents, fs_box);
 			text::add_to_layout_box(state, contents, fs_box, state.world.pop_type_get_name(kind));
 			auto ratio = float(fs_sum[kind.index()] / fs_weight[kind.index()]);
-			text::add_to_layout_box(state, contents, fs_box, std::string("  ") + text::format_float(100.f * ratio, 2) + "%");
+			text::add_to_layout_box(state, contents, fs_box, std::string("  ") +
+				text::format_float(float(fs_a[kind.index()]/fs_weight[kind.index()]),1) + " / " +
+				text::format_float(float(fs_b[kind.index()]/fs_weight[kind.index()]),1) + " / " +
+				text::format_float(float(fs_c[kind.index()]/fs_weight[kind.index()]),1) + " = " +
+				text::format_float(100.f * ratio, 1));
 		});
 		text::close_layout_box(contents, fs_box);
 		active_modifiers_description(state, contents, nation_id, 0, sys::national_mod_offsets::global_pop_militancy_modifier, true);

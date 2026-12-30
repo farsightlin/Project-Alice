@@ -1,3 +1,4 @@
+#include "fs_policy.hpp"
 #include <algorithm>
 #include <functional>
 #include <thread>
@@ -4958,19 +4959,55 @@ void state::single_game_tick() {
 	// Track each POP's consumption relative to its own recent experience.
 	if(ymd_date.day == 1) {
 		world.for_each_nation([&](dcon::nation_id fs_n) {
+			if(world.nation_get_demographics(fs_n, demographics::total) <= 0.f) return;
+			std::vector<std::string_view> laws;
+			world.for_each_issue([&](dcon::issue_id fs_issue) {
+				auto opt = world.nation_get_issues(fs_n, fs_issue).id;
+				if(opt) laws.push_back(to_string_view(world.issue_option_get_name(opt)));
+			});
+			if(!world.nation_get_is_civilized(fs_n)) {
+				for(auto r : world.in_reform) {
+					auto opt = world.nation_get_reforms(fs_n, r.id).id;
+					if(opt) laws.push_back(to_string_view(world.reform_option_get_name(opt)));
+				}
+			}
+			std::vector<int> fs_scores(world.pop_type_size(), 0);
+			world.for_each_pop_type([&](dcon::pop_type_id fs_type) {
+				auto occupation = to_string_view(world.pop_type_get_name(fs_type));
+				for(auto law : laws) fs_scores[fs_type.index()] += fs_policy::stance(occupation, law);
+			});
 			std::vector<double> fs_sum(world.pop_type_size(), 0.0);
 			std::vector<double> fs_weight(world.pop_type_size(), 0.0);
 			for(auto owned : dcon::fatten(world, fs_n).get_province_ownership()) {
 				for(auto place : owned.get_province().get_pop_location()) {
 					auto pid = place.get_pop().id;
-					auto kind = world.pop_get_poptype(pid);
+					dcon::pop_type_id kind = world.pop_get_poptype(pid);
 					if(!kind) continue;
 					auto level = std::clamp(world.pop_get_satisfaction(pid), 0.f, 1.f);
-					// A one-unit offset distinguishes uninitialised cohorts from poverty.
-					auto previous = world.pop_get_fs_baseline(pid);
-					auto gap = previous > 0.f ? level - (previous - 1.f) : 0.f;
-					auto loyalty = std::clamp(world.pop_get_fs_loyalty(pid) * 0.985f + gap * 0.18f, -1.f, 1.f);
-					world.pop_set_fs_baseline(pid, 1.f + level - gap * 0.85f);
+					int score = fs_scores[kind.index()];
+					if(world.pop_get_religion(pid) != world.nation_get_religion(fs_n)) {
+						for(auto law : laws) score += fs_policy::stance("minority_faith", law);
+					}
+					auto& consumption = world.pop_get_fs_consumption(pid);
+					auto& history = world.pop_get_fs_laws(pid);
+					auto cursor = world.pop_get_fs_month(pid);
+					if(cursor == 0) {
+						consumption.fill(level);
+						history.fill(int16_t(score));
+					}
+					auto k = cursor == 0 ? 0 : int(cursor)-1;
+					auto living = (level - consumption[k]) * 100.f;
+					auto standing = float(score) * 2.f;
+					int delta = 0;
+					for(auto past : history) delta += score - int(past);
+					float recent = float(delta) * (5.f / 36.f);
+					consumption[k] = level;
+					history[k] = int16_t(score);
+					world.pop_set_fs_month(pid, uint8_t(1 + (k+1)%36));
+					world.pop_set_fs_living(pid, living);
+					world.pop_set_fs_current(pid, standing);
+					world.pop_set_fs_recent(pid, recent);
+					float loyalty = std::clamp((living + standing + recent) / 100.f, -1.f, 1.f);
 					world.pop_set_fs_loyalty(pid, loyalty);
 					fs_sum[kind.index()] += double(world.pop_get_size(pid)) * loyalty;
 					fs_weight[kind.index()] += world.pop_get_size(pid);
@@ -4979,7 +5016,7 @@ void state::single_game_tick() {
 			for(auto owned : dcon::fatten(world, fs_n).get_province_ownership()) {
 				for(auto place : owned.get_province().get_pop_location()) {
 					auto pid = place.get_pop().id;
-					auto kind = world.pop_get_poptype(pid);
+					dcon::pop_type_id kind = world.pop_get_poptype(pid);
 					if(!kind || fs_weight[kind.index()] <= 0.0) continue;
 					float bloc = float(fs_sum[kind.index()] / fs_weight[kind.index()]);
 					float pressure = 0.06f * world.pop_get_fs_loyalty(pid) + 0.04f * bloc;

@@ -6239,7 +6239,32 @@ object {
 		tag{ save }
 	}
 	property{
-		name{ fs_baseline }
+		name{ fs_consumption }
+		type{ std::array<float,36> }
+		tag{ save }
+	}
+	property{
+		name{ fs_laws }
+		type{ std::array<int16_t,36> }
+		tag{ save }
+	}
+	property{
+		name{ fs_month }
+		type{ uint8_t }
+		tag{ save }
+	}
+	property{
+		name{ fs_living }
+		type{ float }
+		tag{ save }
+	}
+	property{
+		name{ fs_current }
+		type{ float }
+		tag{ save }
+	}
+	property{
+		name{ fs_recent }
 		type{ float }
 		tag{ save }
 	}
