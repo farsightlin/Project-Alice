@@ -1,0 +1,24 @@
+name: Lua bindings
+on:
+  push:
+    branches: [vanilla]
+    paths: ['src/**', '.github/workflows/bindings.yml', 'CMakeLists.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: cmake -G "Visual Studio 18 2026" --preset=x64-release-windows-avx2 -B build
+      - run: cmake --build build --config Release --parallel --target GENERATE_CONTAINER_LUA
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vanilla-Engine
+          path: assets/lua/engine
+          if-no-files-found: error
