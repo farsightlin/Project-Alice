@@ -1,0 +1,16 @@
+name: Mirror upstream main
+on:
+  schedule:
+    - cron: '31 21 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    if: github.repository == 'farsightlin/Project-Alice'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync only the clean main branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST repos/farsightlin/Project-Alice/merge-upstream -f branch=main
